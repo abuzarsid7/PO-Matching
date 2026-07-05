@@ -36,7 +36,7 @@ The system is built as **three independent n8n workflows** so that ingestion, hu
 ```
 ┌─────────────────────────┐      ┌──────────────────────────┐      ┌───────────────────────┐
 │   Workflow 1: MAIN       │      │  Workflow 2: APPROVAL     │      │ Workflow 3: ERROR      │
-│   (Gmail Trigger)        │      │  (Webhook Trigger)        │      │ HANDLER (Error Trigger)│
+│   (Gmail Trigger)        │      │           WORKFLOW         │      │ HANDLER (Error Trigger)│
 │                          │      │                            │      │                        │
 │ 1. Monitor inbox         │      │ 1. Receive decision        │      │ 1. Catch any exception │
 │ 2. Filter PDF-only       │      │ 2. Validate payload        │      │    from Workflow 1/2   │
@@ -44,10 +44,11 @@ The system is built as **three independent n8n workflows** so that ingestion, hu
 │ 4. Extract PDF text      │      │    OR Reject → update      │      │ 3. Slack alert         │
 │ 5. Gemini extraction     │      │    record + reason         │      │                        │
 │ 6. Parse & validate AI   │      │ 4. Append Audit Log entry  │      │                        │
-│ 7. Retrieve PO           │      │ 5. Respond 200 OK          │      │                        │
+│ 7. Retrieve PO           │      │ 5. END                     │      │                        │
 │ 8. Fetch PO line items   │      └──────────────┬─────────────┘      └────────────▲───────────┘
 │ 9. Matching logic        │                     │                                 │
-│ 10. Discrepancy detection│                     │ (webhook call from Airtable     │ (on unhandled
+│ 10. Discrepancy detection│                     │ (Airtable trigger call          │
+│                          │                     │           from Airtable         │ (on unhandled
 │ 11. Validation routing   │                     │  button / review UI)            │  exception)
 │ 12. Store invoice record │                     │                                 │
 │ 13. Upload PDF attachment│─────────────────────┘                                 │
