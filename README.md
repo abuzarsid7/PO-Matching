@@ -25,7 +25,7 @@ An n8n automation that ingests supplier invoices from email, extracts structured
 
 Suppliers email invoices as PDF attachments to a procurement inbox. Before payment, every invoice must be checked against its corresponding Purchase Order (PO). This project automates that entire process end‑to‑end:
 
-**Email → PDF text extraction → AI structured extraction (Gemini) → PO lookup (Airtable) → field-by-field matching → discrepancy detection → routing (Ready for Payment / Procurement Review / Rejected) → database write → Slack notification → human approval (webhook) → audit trail → centralized error logging.**
+**Email → PDF text extraction → AI structured extraction (Gemini) → PO lookup (Airtable) → field-by-field matching → discrepancy detection → routing (Ready for Payment / Procurement Review / Rejected) → database write → Slack notification → human approval (Airtable trigger) → audit trail → centralized error logging.**
 
 The system is built as **three independent n8n workflows** so that ingestion, human review, and error handling can each evolve and fail without taking the others down.
 
@@ -108,8 +108,8 @@ In **Workflow 1 → Settings → Error Workflow**, select `Error Handler Workflo
 ### 6. Set n8n Variables
 Under **n8n → Settings → Variables**, add the variable listed in [Required Environment Variables](#required-environment-variables).
 
-### 7. Secure the Approval Webhook
-The Approval Workflow's webhook (`/webhook/invoice-approval`) can change financial approval status. Enable n8n's **Webhook Authentication** (Header Auth or Basic Auth) on that node before exposing it publicly.
+### 7. Configure the Approval Trigger
+The Approval Workflow uses an Airtable trigger node that watches the `Reviewer Approved` and `Reviewer Rejected` fields. It fires when either field changes, using the `Last Updated` field scope for those fields, and then starts the approval workflow in n8n.
 
 ### 8. Activate & Test
 Activate all three workflows, then send a test invoice PDF to the monitored inbox (see [Testing With Sample Data](#testing-with-sample-data)).
@@ -223,14 +223,13 @@ Five tables. The last two (`Errors`, `Audit Log`) are required by the functional
 ### Workflow 2 — Approval Workflow
 Kept as a **separate workflow** so a human review step never blocks the ingestion pipeline.
 
-1. **Receive Approval Decision** (Webhook) accepts `{recordId, decision, reviewerComments, rejectionReason}` from an Airtable button automation or review UI.
-2. **Validate Payload** (Code) rejects malformed requests (missing `recordId`, invalid `decision`, missing rejection reason on a rejection).
-3. **Payload Valid?** (IF) → invalid requests get a `400` response; valid ones proceed.
-4. **Decision = Approved?** (IF) branches into:
+1. **Airtable Trigger** watches the `Reviewer Approved` and `Reviewer Rejected` fields and fires when either field is updated in the `Last Updated` scope.
+2. **Detect Decision Change** (Code) reads the changed record and determines whether the reviewer approved or rejected the invoice.
+3. **Decision = Approved?** (IF) branches into:
    - **Approve Invoice** → sets `Validation Status = Ready for Payment`, stamps `Approved At`.
    - **Reject Invoice** → sets `Validation Status = Rejected`, records `Rejection Reason`.
-5. **Append Audit Log Entry** (Airtable Create) writes an immutable record of who decided what and when, independent of the mutable Invoice record.
-6. **Respond 200 OK** confirms success back to the caller.
+4. **Append Audit Log Entry** (Airtable Create) writes an immutable record of who decided what and when, independent of the mutable Invoice record.
+5. **Update Invoice Record** (Airtable Update) persists the final approval status and reviewer feedback back to the invoice row.
 
 ### Workflow 3 — Error Handler
 A dedicated workflow, referenced from Workflow 1/2's **Settings → Error Workflow**, so any unhandled exception anywhere in the pipeline is centrally caught.
@@ -299,8 +298,8 @@ Not implemented (documented as future work below): three-way matching against Go
 3. **Confidence threshold of 0.7** — the spec doesn't define a numeric "low confidence" cutoff; this is a documented, configurable constant in the Parse & Validate node.
 4. **±2% tolerance for amount discrepancies** — implements the optional bonus "tolerance-based validation" requirement; adjustable via the `TOLERANCE` constant.
 5. **Airtable attachment upload uses a separate HTTP Request node** — n8n's built-in Airtable node only accepts a public URL for attachment fields, not raw binary; Airtable's direct-upload Content API is called instead.
-6. **Approval webhook payload shape** — the spec doesn't define how a reviewer's decision reaches the system; this assumes an Airtable button automation (or lightweight review UI) POSTs `{recordId, decision, reviewerComments, rejectionReason}`.
-7. **Webhook authentication is recommended, not enforced by n8n by default** — since this endpoint changes financial approval status, Header or Basic Auth should be enabled in production.
+6. **Approval trigger source** — the spec doesn't define the exact review UI; this implementation assumes Airtable fields (`Reviewer Approved` / `Reviewer Rejected`) are updated and the Airtable trigger node watches those changes using the `Last Updated` scope.
+7. **No public approval endpoint** — the approval workflow is started by Airtable field changes, so there is no exposed approval endpoint to secure for this step.
 8. **Gmail search filter `has:attachment filename:pdf`** is a soft pre-filter for efficiency; the actual gate is the code-level MIME-type check, since Gmail's search syntax can't guarantee attachment content type.
 9. **Single PO per invoice** — the matching logic assumes one PO number per invoice (no split-PO / multi-PO invoices).
 10. **Line items matched by description string** — since no shared line-item ID exists between AI-extracted invoice data and PO records, matching is done via case-insensitive, trimmed description comparison; this can misfire if a vendor renames an item between the PO and the invoice.
@@ -322,5 +321,5 @@ To test end-to-end: import the seed POs into Airtable, then email each sample in
 - No OCR fallback for scanned/image-only invoice PDFs (text extraction assumes a text layer is present).
 - No duplicate-invoice detection (the same invoice number/PDF could be processed twice if emailed twice).
 - No multi-currency conversion — a currency mismatch is flagged as a discrepancy rather than reconciled via an FX rate.
-- Approval decisions currently come from a single webhook call; there's no built-in reviewer identity/authentication beyond whatever is placed in front of the webhook.
+- Approval decisions currently come from Airtable field updates; there's no built-in reviewer identity/authentication beyond whatever process updates the Airtable record.
 - Three-way matching against a Goods Receipt Note is not implemented.
