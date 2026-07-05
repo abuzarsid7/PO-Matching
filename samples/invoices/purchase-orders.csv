@@ -1,0 +1,4 @@
+PO Number,Vendor Name,Vendor ID,Currency,Approval Status,Net Amount,Tax Amount,Total Amount
+PO-1001,Acme Supplies,VEND-100,USD,Approved,5250.00,472.50,5722.50
+PO-1002,Blue Ridge Office Supplies,VEND-200,USD,Approved,1800.00,162.00,1962.00
+PO-1003,Summit Logistics Ltd,VEND-300,USD,Approved,12500.00,1125.00,13625.00
