@@ -1,0 +1,214 @@
+{
+  "name": "Error Handler",
+  "nodes": [
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "id": "254267a6-210f-4cce-8694-27aa2c09ba95",
+      "name": "On Error"
+    },
+    {
+      "parameters": {
+        "operation": "create",
+        "base": {
+          "__rl": true,
+          "value": "appGdr8VunsK6XuUl",
+          "mode": "list",
+          "cachedResultName": "PO Matching ",
+          "cachedResultUrl": "https://airtable.com/appGdr8VunsK6XuUl"
+        },
+        "table": {
+          "__rl": true,
+          "value": "tblY1PABIFn81GsyM",
+          "mode": "list",
+          "cachedResultName": "Errors",
+          "cachedResultUrl": "https://airtable.com/appGdr8VunsK6XuUl/tblY1PABIFn81GsyM"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Occurred At": "={{ new Date().toISOString() }}",
+            "Workflow Name": "={{ $json.workflow.name }}",
+            "Error Message": "={{ $json.execution.error.message }}",
+            "Execution ID": "={{String($json.execution.id) }}",
+            "Node Name": "Log Error to Airtable"
+          },
+          "matchingColumns": [
+            "Error ID"
+          ],
+          "schema": [
+            {
+              "id": "Error ID",
+              "displayName": "Error ID",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": true,
+              "removed": false
+            },
+            {
+              "id": "Error Message",
+              "displayName": "Error Message",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Workflow Name",
+              "displayName": "Workflow Name",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Execution ID",
+              "displayName": "Execution ID",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Node Name",
+              "displayName": "Node Name",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Related Email Subject",
+              "displayName": "Related Email Subject",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Occurred At",
+              "displayName": "Occurred At",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {
+          "typecast": true
+        }
+      },
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.2,
+      "position": [
+        208,
+        0
+      ],
+      "id": "76011c7d-43ce-4d0b-bf80-ba74ce711d04",
+      "name": "Log Error to Airtable",
+      "credentials": {
+        "airtableTokenApi": {
+          "id": "aUKGAXrsZJI5P5Cx",
+          "name": "Airtable Personal Access Token account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "authentication": "oAuth2",
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "C0BF64J46AJ",
+          "mode": "list",
+          "cachedResultName": "procurement-alerts"
+        },
+        "text": "={{\n\n\"🚨 Workflow failure in '\" +\n\n$json.fields[\"Workflow Name\"] +\n\n\"' at node '\" +\n\n$json.fields[\"Node Name\"] +\n\n\"': \" +\n\n$json.fields[\"Error Message\"]\n\n}}",
+        "otherOptions": {}
+      },
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.5,
+      "position": [
+        416,
+        0
+      ],
+      "id": "a366dadc-9fa3-4c47-bc32-c98c5753cf19",
+      "name": "Send a message",
+      "webhookId": "11e80e0f-630f-4273-8da1-c537acd6d9db",
+      "credentials": {
+        "slackOAuth2Api": {
+          "id": "NNBsifjGv405Spke",
+          "name": "Slack OAuth2 API"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "On Error": {
+      "main": [
+        [
+          {
+            "node": "Log Error to Airtable",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Error to Airtable": {
+      "main": [
+        [
+          {
+            "node": "Send a message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "7549617a-07af-42c5-89f3-6c53333e816e",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "853602c3c6a4392b874921c573430343ff16096a39976c8dd3bc9e6577f715cf"
+  },
+  "nodeGroups": [],
+  "id": "MoJhHXQeAUQuDApI",
+  "tags": []
+}

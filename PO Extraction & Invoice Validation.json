@@ -1,0 +1,1178 @@
+{
+  "name": "PO Extraction & Invoice Validation",
+  "nodes": [
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyMinute"
+            }
+          ]
+        },
+        "simple": false,
+        "filters": {
+          "includeSpamTrash": false,
+          "q": "has:attachment"
+        },
+        "options": {
+          "downloadAttachments": true
+        }
+      },
+      "type": "n8n-nodes-base.gmailTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        -288
+      ],
+      "id": "2b0eaa1c-2d37-445c-a017-bd5206194adb",
+      "name": "Monitor Procurement Inbox",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "3gbyJeg1DfRYPMTF",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "7cfdb631-b86a-43f5-bd62-62eb013aa20b",
+              "leftValue": "={{ Object.keys($binary || {}).some(k => $binary[k].mimeType === 'application/pdf') }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        224,
+        -288
+      ],
+      "id": "b362699c-b126-4c93-aa52-01941701d852",
+      "name": "Has PDF Attachment?"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "2e02ecef-f792-4997-8699-1c246f21c30c",
+              "name": "=senderName",
+              "value": "={{ $json.from.value[0].name }}",
+              "type": "string"
+            },
+            {
+              "id": "f918cbb2-a3e2-47e9-a35b-300bec2be6d9",
+              "name": "senderEmail",
+              "value": "={{ $json.from.value[0].address }}",
+              "type": "string"
+            },
+            {
+              "id": "f3ece062-fd7a-41a2-bd16-51a3e4d8ec18",
+              "name": "emailSubject",
+              "value": "={{ $json.subject }}",
+              "type": "string"
+            },
+            {
+              "id": "3da5672a-83da-471a-bdd4-4b0e7e92baac",
+              "name": "receivedAt",
+              "value": "={{ $json.headers.date }}",
+              "type": "string"
+            },
+            {
+              "id": "88e5bc1b-aee0-49a7-b96c-14e4a0586098",
+              "name": "pdfBinaryKey",
+              "value": "={{ Object.keys($binary).find(k => $binary[k].mimeType === 'application/pdf') }} ",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        448,
+        -288
+      ],
+      "id": "fb905129-5259-48b5-bb53-ce45b636381b",
+      "name": "Capture Email Metadata"
+    },
+    {
+      "parameters": {
+        "operation": "pdf",
+        "binaryPropertyName": "={{ $json.pdfBinaryKey.trim() }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1.1,
+      "position": [
+        672,
+        -288
+      ],
+      "id": "17d218ed-6b74-4604-99d6-1d8649539268",
+      "name": "Extract PDF Text"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash:generateContent",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{\n{\n  \"contents\": [\n    {\n      \"role\": \"user\",\n      \"parts\": [\n        {\n          \"text\": $json.geminiPrompt\n        }\n      ]\n    }\n  ],\n  \"generationConfig\": {\n    \"temperature\": 0,\n    \"responseMimeType\": \"application/json\",\n    \"responseSchema\": {\n      \"type\": \"OBJECT\",\n      \"properties\": {\n        \"vendorName\": { \"type\": \"STRING\", \"nullable\": true },\n        \"vendorId\": { \"type\": \"STRING\", \"nullable\": true },\n        \"poNumber\": { \"type\": \"STRING\", \"nullable\": true },\n        \"invoiceNumber\": { \"type\": \"STRING\", \"nullable\": true },\n        \"invoiceDate\": { \"type\": \"STRING\", \"nullable\": true },\n        \"dueDate\": { \"type\": \"STRING\", \"nullable\": true },\n        \"currency\": { \"type\": \"STRING\", \"nullable\": true },\n        \"netAmount\": { \"type\": \"NUMBER\", \"nullable\": true },\n        \"taxAmount\": { \"type\": \"NUMBER\", \"nullable\": true },\n        \"grossAmount\": { \"type\": \"NUMBER\", \"nullable\": true },\n        \"lineItems\": {\n          \"type\": \"ARRAY\",\n          \"items\": {\n            \"type\": \"OBJECT\",\n            \"properties\": {\n              \"description\": { \"type\": \"STRING\" },\n              \"quantity\": { \"type\": \"NUMBER\" },\n              \"unitPrice\": { \"type\": \"NUMBER\" },\n              \"lineTotal\": { \"type\": \"NUMBER\" }\n            },\n            \"required\": [\"description\", \"quantity\", \"unitPrice\", \"lineTotal\"]\n          }\n        },\n        \"confidenceScore\": { \"type\": \"NUMBER\" },\n        \"extractionWarnings\": { \"type\": \"ARRAY\", \"items\": { \"type\": \"STRING\" } }\n      },\n      \"required\": [\"vendorName\", \"poNumber\", \"invoiceNumber\", \"currency\", \"netAmount\", \"grossAmount\", \"lineItems\", \"confidenceScore\", \"extractionWarnings\"]\n    }\n  }\n}\n}}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        1120,
+        -288
+      ],
+      "id": "9bec110e-f0ba-489c-82e1-7951bfe8d21a",
+      "name": "Extract Invoice Data",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "2fAUI16f03faT7ND",
+          "name": "Header Auth account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "4477cae6-9600-4909-8a37-3d66a4cb62e0",
+              "name": "geminiPrompt",
+              "value": "=You are an AI document-extraction engine for a procurement invoice-processing system. You will be given the raw text extracted from a supplier invoice PDF. Extract the following fields and return ONLY a single valid JSON object matching the required schema — no markdown formatting, no code fences, no commentary before or after the JSON.\n\nRules:\n1. If a field is not present in the text, return null for that field. Never guess or fabricate a value.\n2. Normalize all dates to ISO 8601 format (YYYY-MM-DD).\n3. Normalize currency to a 3-letter ISO code (e.g., USD, EUR, INR) if determinable; otherwise return null.\n4. For every line item, extract description, quantity, unitPrice, and lineTotal.\n5. Compute an overall confidenceScore between 0 and 1 reflecting your confidence in the extraction as a whole.\n6. Populate extractionWarnings with short strings describing anything ambiguous — poor scan quality, handwritten annotations, unclear currency symbol, multiple possible PO numbers, missing signature, etc. Return an empty array if there are none.\n\nInvoice text follows between the triple-quote markers:\n'''\n{{ $json.text }}\n'''\n",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        896,
+        -288
+      ],
+      "id": "c8e050c5-ff48-40e5-8619-812bcb1bc02a",
+      "name": "Edit Fields"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Node: Parse & Validate AI Output\nconst response = $input.item.json;\n\nlet extracted = null;\nlet parseError = null;\n\ntry {\n  // Gemini's structured JSON output is nested inside this path\n  const rawText = response.candidates?.[0]?.content?.parts?.[0]?.text;\n  if (!rawText) {\n    throw new Error('No text returned from Gemini response');\n  }\n  extracted = JSON.parse(rawText);\n} catch (err) {\n  parseError = err.message;\n}\n\nconst needsManualReview = [];\nlet confidenceScore = null;\n\nif (parseError) {\n  needsManualReview.push(`JSON parse failure: ${parseError}`);\n} else {\n  confidenceScore = extracted.confidenceScore ?? null;\n\n  const requiredFields = ['vendorName', 'poNumber', 'invoiceNumber', 'currency', 'netAmount', 'grossAmount'];\n  for (const field of requiredFields) {\n    if (extracted[field] === undefined || extracted[field] === null || extracted[field] === '') {\n      needsManualReview.push(`Missing required field: ${field}`);\n    }\n  }\n\n  if (confidenceScore !== null && confidenceScore < 0.7) {\n    needsManualReview.push(`Low AI confidence score: ${confidenceScore}`);\n  }\n\n  if (Array.isArray(extracted.extractionWarnings) && extracted.extractionWarnings.length > 0) {\n    needsManualReview.push(...extracted.extractionWarnings.map(w => `Extraction warning: ${w}`));\n  }\n}\n\nreturn {\n  json: {\n    invoice: extracted,\n    needsManualReview: needsManualReview.length > 0,\n    manualReviewReasons: needsManualReview,\n    confidenceScore,\n    parseError\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1344,
+        -288
+      ],
+      "id": "68e54a67-f9b8-4046-92dd-dfeeabcf060e",
+      "name": "Parse & Validate AI Output"
+    },
+    {
+      "parameters": {
+        "operation": "search",
+        "base": {
+          "__rl": true,
+          "value": "appGdr8VunsK6XuUl",
+          "mode": "list",
+          "cachedResultName": "PO Matching ",
+          "cachedResultUrl": "https://airtable.com/appGdr8VunsK6XuUl"
+        },
+        "table": {
+          "__rl": true,
+          "value": "tblekIgj74aUwK7Qe",
+          "mode": "list",
+          "cachedResultName": "Purchase Orders",
+          "cachedResultUrl": "https://airtable.com/appGdr8VunsK6XuUl/tblekIgj74aUwK7Qe"
+        },
+        "filterByFormula": "={{ '{PO Number} = \"' + $json.invoice.poNumber + '\"' }}",
+        "returnAll": false,
+        "limit": 1,
+        "options": {},
+        "sort": {
+          "property": []
+        }
+      },
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.2,
+      "position": [
+        1568,
+        -288
+      ],
+      "id": "b6d669d4-ca34-4f56-986b-d1093ab404c4",
+      "name": "Retrieve PO",
+      "alwaysOutputData": true,
+      "credentials": {
+        "airtableTokenApi": {
+          "id": "aUKGAXrsZJI5P5Cx",
+          "name": "Airtable Personal Access Token account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "6d1839e2-c5bb-4d02-bb1a-db59ce47ef8d",
+              "leftValue": "={{ $json.id !== undefined }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        1792,
+        -288
+      ],
+      "id": "9f51a83d-25e3-4581-bd30-1f0fd381091f",
+      "name": "PO Found?",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "b60f5acc-8319-48e9-b20e-4b8a3c3fc886",
+              "name": "poFound",
+              "value": false,
+              "type": "boolean"
+            },
+            {
+              "id": "b2e74245-eb57-4e22-b755-886a900e966a",
+              "name": "invoice",
+              "value": "={{ $(\"Parse & Validate AI Output\").item.json.invoice }}",
+              "type": "object"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        2240,
+        -192
+      ],
+      "id": "1d1f530b-1c6b-48f2-865d-92815b5f2b36",
+      "name": "Flag No PO Found"
+    },
+    {
+      "parameters": {
+        "operation": "search",
+        "base": {
+          "__rl": true,
+          "value": "appGdr8VunsK6XuUl",
+          "mode": "list",
+          "cachedResultName": "PO Matching ",
+          "cachedResultUrl": "https://airtable.com/appGdr8VunsK6XuUl"
+        },
+        "table": {
+          "__rl": true,
+          "value": "tblLwv0E1nXbS2JXR",
+          "mode": "list",
+          "cachedResultName": "Line Items",
+          "cachedResultUrl": "https://airtable.com/appGdr8VunsK6XuUl/tblLwv0E1nXbS2JXR"
+        },
+        "filterByFormula": "={{ '{PO Number} = \"' + $json.fields['PO Number'] + '\"' }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.2,
+      "position": [
+        2016,
+        -384
+      ],
+      "id": "95cd5bdd-aad8-4066-a570-c7cd7d6917ed",
+      "name": "Search records",
+      "credentials": {
+        "airtableTokenApi": {
+          "id": "aUKGAXrsZJI5P5Cx",
+          "name": "Airtable Personal Access Token account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Node: Matching Logic — Run Once for All Items\nconst invoice = $('Parse & Validate AI Output').first().json.invoice;\nconst poRecord = $('Retrieve PO').first().json.fields;\nconst poLineItemRecords = $input.all().map(item => item.json.fields);\n\n// --- Header-level field comparison ---\nconst fieldMap = {\n  vendorName: 'Vendor Name',\n  poNumber: 'PO Number',\n  currency: 'Currency',\n  // netAmount and taxAmount completely removed\n  grossAmount: 'Total Amount' \n};\n\nconst headerComparison = {};\nfor (const [invField, poField] of Object.entries(fieldMap)) {\n  const invoiceValue = invoice[invField];\n  const poValue = poRecord[poField] ?? null; // Keep the null fallback just in case!\n  headerComparison[invField] = {\n    invoiceValue,\n    poValue,\n    match: String(invoiceValue).trim().toLowerCase() === String(poValue).trim().toLowerCase()\n  };\n}\n\n// --- Line-item level comparison (matched by description) ---\nconst invoiceLineItems = invoice.lineItems || [];\nconst lineItemComparison = [];\n\nfor (const invLine of invoiceLineItems) {\n  const poLine = poLineItemRecords.find(\n    p => String(p['Item Description']).trim().toLowerCase() === String(invLine.description).trim().toLowerCase()\n  );\n\n  if (!poLine) {\n    lineItemComparison.push({\n      description: invLine.description,\n      status: 'additional_item',\n      invoiceQty: invLine.quantity,\n      invoiceUnitPrice: invLine.unitPrice\n    });\n    continue;\n  }\n\n  lineItemComparison.push({\n    description: invLine.description,\n    status: 'matched_description',\n    invoiceQty: invLine.quantity,\n    poQty: poLine['Quantity'],\n    qtyMatch: Number(invLine.quantity) === Number(poLine['Quantity']),\n    invoiceUnitPrice: invLine.unitPrice,\n    poUnitPrice: poLine['Unit Price'],\n    unitPriceMatch: Number(invLine.unitPrice) === Number(poLine['Unit Price'])\n  });\n}\n\nconst missingItems = poLineItemRecords\n  .filter(p => !invoiceLineItems.some(\n    i => String(i.description).trim().toLowerCase() === String(p['Item Description']).trim().toLowerCase()\n  ))\n  .map(p => ({ description: p['Item Description'], status: 'missing_item' }));\n\nreturn {\n  json: {\n    invoice,\n    poRecord,\n    headerComparison,\n    lineItemComparison: [...lineItemComparison, ...missingItems],\n    poFound: true\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2240,
+        -384
+      ],
+      "id": "8c81207f-4bf5-473d-b255-3578483d7830",
+      "name": "Matching Logic"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Node: Discrepancy Detection — Run Once for Each Item\n\nconst data = $input.item.json;\nconst discrepancies = [];\nconst TOLERANCE = 0.02; // 2%\n\nif (!data.poFound) {\n  discrepancies.push({\n    type: 'Missing Purchase Order',\n    field: 'poNumber',\n    expected: data.invoice.poNumber,\n    actual: 'Not found in Airtable',\n    severity: 'major'\n  });\n\n} else {\n\n  const hc = data.headerComparison;\n\n  // Vendor comparison\n  if (!hc.vendorName.match) {\n    discrepancies.push({\n      type: 'Vendor mismatch',\n      field: 'vendorName',\n      expected: hc.vendorName.poValue,\n      actual: hc.vendorName.invoiceValue,\n      severity: 'major'\n    });\n  }\n\n  // Currency comparison\n  if (!hc.currency.match) {\n    discrepancies.push({\n      type: 'Currency mismatch',\n      field: 'currency',\n      expected: hc.currency.poValue,\n      actual: hc.currency.invoiceValue,\n      severity: 'major'\n    });\n  }\n\n  // Gross Amount validation (Invoice Gross vs PO Total Amount)\n  const invoiceGross = Number(data.invoice.grossAmount) || 0;\n  const poTotal = Number(data.poRecord['Total Amount']) || 0;\n\n  if (poTotal > 0) {\n  const pctDiff = (invoiceGross - poTotal) / poTotal;\n  if (pctDiff > TOLERANCE) {\n    discrepancies.push({\n      type: 'Invoice total exceeds Purchase Order value',\n      field: 'grossAmount',\n      expected: `<= ${poTotal}`,\n      actual: invoiceGross,\n      severity: 'major'\n    });\n  } else if (invoiceGross !== poTotal) {\n    discrepancies.push({\n      type: 'grossAmount mismatch',\n      field: 'grossAmount',\n      expected: poTotal,\n      actual: invoiceGross,\n      severity: Math.abs(pctDiff) <= TOLERANCE ? 'minor' : 'major'\n    });\n  }\n    else{\n      discrepancies.push({\n    type: 'Missing PO Total Amount',\n    field: 'grossAmount',\n    expected: 'a non-zero PO total',\n    actual: poTotal,\n    severity: 'major'\n  });\n    }\n}\n\n  // Line Item Validation\n  for (const line of data.lineItemComparison) {\n\n    if (line.status === 'additional_item') {\n      discrepancies.push({\n        type: 'Additional line item',\n        field: 'lineItems',\n        expected: 'N/A',\n        actual: line.description,\n        severity: 'major'\n      });\n    }\n\n    if (line.status === 'missing_item') {\n      discrepancies.push({\n        type: 'Missing line item',\n        field: 'lineItems',\n        expected: line.description,\n        actual: 'Not found on invoice',\n        severity: 'major'\n      });\n    }\n\n    if (line.status === 'matched_description') {\n\n      if (line.qtyMatch === false) {\n        discrepancies.push({\n          type: 'Quantity mismatch',\n          field: `lineItems.${line.description}.quantity`,\n          expected: line.poQty,\n          actual: line.invoiceQty,\n          severity: 'major'\n        });\n      }\n\n      if (line.unitPriceMatch === false) {\n        discrepancies.push({\n          type: 'Unit price mismatch',\n          field: `lineItems.${line.description}.unitPrice`,\n          expected: line.poUnitPrice,\n          actual: line.invoiceUnitPrice,\n          severity: 'major'\n        });\n      }\n    }\n  }\n}\n\nconst hasMajor = discrepancies.some(d => d.severity === 'major');\nconst hasMinor = discrepancies.some(d => d.severity === 'minor');\n\nlet poMatchStatus;\n\nif (!data.poFound) {\n  poMatchStatus = 'No PO Found';\n} else if (discrepancies.length === 0) {\n  poMatchStatus = 'Matched';\n} else {\n  poMatchStatus = 'Partial';\n}\n\nlet validationStatus;\n\nif (!data.poFound || hasMajor) {\n  validationStatus = 'Rejected';\n} else if (hasMinor) {\n  validationStatus = 'Procurement Review';\n} else {\n  validationStatus = 'Ready for Payment';\n}\n\nreturn {\n  json: {\n    ...data,\n    discrepancies,\n    discrepancySummary:\n      discrepancies.length > 0\n        ? discrepancies\n            .map(\n              d =>\n                `${d.type}: expected ${d.expected}, got ${d.actual} (${d.severity})`\n            )\n            .join('; ')\n        : 'No discrepancies found.',\n    poMatchStatus,\n    hasMajor,\n    hasMinor,\n    validationStatus\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2464,
+        -288
+      ],
+      "id": "682075a1-92d5-4e45-8b8f-f82cf61831f0",
+      "name": "Discrepancy Detection"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.validationStatus }}",
+                    "rightValue": "Rejected",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "4933499c-4bd5-42b8-ad32-4aee4ae9487d"
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "7c95e71c-c63c-4d14-b4aa-3fbeca8c6e1f",
+                    "leftValue": "={{ $json.validationStatus }}",
+                    "rightValue": "Procurement Review",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "d6b27ff6-1a1e-4536-915f-20920afefabc",
+                    "leftValue": "={{ $json.validationStatus }}",
+                    "rightValue": "Ready for Payment",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            }
+          ]
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.4,
+      "position": [
+        2672,
+        -288
+      ],
+      "id": "15d3b2be-727f-4ea4-827e-022584026212",
+      "name": "Validation Routing"
+    },
+    {
+      "parameters": {
+        "operation": "create",
+        "base": {
+          "__rl": true,
+          "value": "appGdr8VunsK6XuUl",
+          "mode": "list",
+          "cachedResultName": "PO Matching ",
+          "cachedResultUrl": "https://airtable.com/appGdr8VunsK6XuUl"
+        },
+        "table": {
+          "__rl": true,
+          "value": "tblflyCUqmt53smyj",
+          "mode": "list",
+          "cachedResultName": "Invoices",
+          "cachedResultUrl": "https://airtable.com/appGdr8VunsK6XuUl/tblflyCUqmt53smyj"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Net Amount": "={{ $json.invoice.netAmount }}",
+            "Tax Amount": "={{ $json.invoice.taxAmount }}",
+            "Gross Amount": "={{ $json.invoice.grossAmount }}",
+            "Confidence Score": "={{ $json.invoice.confidenceScore }}",
+            "Invoice Number": "={{ $json.invoice.invoiceNumber }}",
+            "Vendor Name": "={{ $json.invoice.vendorName }}",
+            "Vendor ID": "={{ $json.invoice.vendorId }}",
+            "Purchase Order Number": "={{ $json.invoice.poNumber }}",
+            "Invoice Date": "={{ $json.invoice.invoiceDate }}",
+            "Currency": "={{ $json.invoice.currency }}",
+            "Due Date": "={{ $json.invoice.dueDate }}",
+            "Line Items (JSON)": "={{ JSON.stringify($json.invoice.lineItems) }}",
+            "Purchase Order Match": "={{ $json.poMatchStatus }}",
+            "Discrepancy Summary": "={{ $json.discrepancySummary }}",
+            "Validation Status": "={{ $json.validationStatus }}",
+            "Sender Email": "={{ $('Capture Email Metadata').item.json.senderEmail }}",
+            "Email Subject": "={{ $('Capture Email Metadata').item.json.emailSubject }}",
+            "Received At": "={{ new Date($('Capture Email Metadata').item.json.receivedAt.replace('Date: ', '').trim()).toISOString() }}",
+            "Last Updated": "={{ $now.toISO() }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "Invoice Number",
+              "displayName": "Invoice Number",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Vendor Name",
+              "displayName": "Vendor Name",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Vendor ID",
+              "displayName": "Vendor ID",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Purchase Order Number",
+              "displayName": "Purchase Order Number",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "array",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Invoice Date",
+              "displayName": "Invoice Date",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Due Date",
+              "displayName": "Due Date",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Currency",
+              "displayName": "Currency",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "options",
+              "options": [
+                {
+                  "name": "USD",
+                  "value": "USD"
+                },
+                {
+                  "name": "EUR",
+                  "value": "EUR"
+                },
+                {
+                  "name": "GBP",
+                  "value": "GBP"
+                },
+                {
+                  "name": "Other",
+                  "value": "Other"
+                }
+              ],
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Net Amount",
+              "displayName": "Net Amount",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Tax Amount",
+              "displayName": "Tax Amount",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Gross Amount",
+              "displayName": "Gross Amount",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Line Items (JSON)",
+              "displayName": "Line Items (JSON)",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Purchase Order Match",
+              "displayName": "Purchase Order Match",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "options",
+              "options": [
+                {
+                  "name": "Matched",
+                  "value": "Matched"
+                },
+                {
+                  "name": "Partial",
+                  "value": "Partial"
+                },
+                {
+                  "name": "No PO Found",
+                  "value": "No PO Found"
+                }
+              ],
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Discrepancy Summary",
+              "displayName": "Discrepancy Summary",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Confidence Score",
+              "displayName": "Confidence Score",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Validation Status",
+              "displayName": "Validation Status",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "options",
+              "options": [
+                {
+                  "name": "Ready for Payment",
+                  "value": "Ready for Payment"
+                },
+                {
+                  "name": "Procurement Review",
+                  "value": "Procurement Review"
+                },
+                {
+                  "name": "Rejected",
+                  "value": "Rejected"
+                }
+              ],
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Reviewer Comments",
+              "displayName": "Reviewer Comments",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Invoice Attachment",
+              "displayName": "Invoice Attachment",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "array",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Sender Email",
+              "displayName": "Sender Email",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Email Subject",
+              "displayName": "Email Subject",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Received At",
+              "displayName": "Received At",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Approved At",
+              "displayName": "Approved At",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Rejection Reason",
+              "displayName": "Rejection Reason",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Last Updated",
+              "displayName": "Last Updated",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Audit Log",
+              "displayName": "Audit Log",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Audit Log 2",
+              "displayName": "Audit Log 2",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "array",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {
+          "typecast": true
+        }
+      },
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.2,
+      "position": [
+        2880,
+        -320
+      ],
+      "id": "a2252de7-844b-4032-88b9-02d367826ff2",
+      "name": "Store Invoice Record",
+      "retryOnFail": false,
+      "credentials": {
+        "airtableTokenApi": {
+          "id": "aUKGAXrsZJI5P5Cx",
+          "name": "Airtable Personal Access Token account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'https://content.airtable.com/v0/' + $vars.AIRTABLE_BASE_ID + '/' + $json.id + '/' + encodeURIComponent('Invoice Attachment') + '/uploadAttachment' }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "airtableTokenApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"contentType\": \"application/pdf\",\n  \"filename\": \"={{ $('Monitor Procurement Inbox').item.binary[$('Capture Email Metadata').item.json.pdfBinaryKey.trim()].fileName }}\",\n  \"file\": \"={{ $('Monitor Procurement Inbox').item.binary[$('Capture Email Metadata').item.json.pdfBinaryKey.trim()].data }}\"\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        3088,
+        -320
+      ],
+      "id": "52d1d46c-70bb-413a-af16-bdce437ffe44",
+      "name": "Upload PDF to Airtable Attachment",
+      "retryOnFail": true,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "2fAUI16f03faT7ND",
+          "name": "Header Auth account"
+        },
+        "airtableTokenApi": {
+          "id": "aUKGAXrsZJI5P5Cx",
+          "name": "Airtable Personal Access Token account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "880ddd40-b8e4-4dbe-9f11-234c5f8c4e8b",
+              "leftValue": "={{ $('Discrepancy Detection').item.json.validationStatus }}",
+              "rightValue": "Procurement Review",
+              "operator": {
+                "type": "string",
+                "operation": "equals",
+                "name": "filter.operator.equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        3296,
+        -320
+      ],
+      "id": "e28bb852-335e-4a72-938e-1f1cc5775d7b",
+      "name": "If"
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        3504,
+        -224
+      ],
+      "id": "8df6dd9d-d981-4c34-93f1-c160adcd7696",
+      "name": "No Notification Needed",
+      "notesInFlow": true,
+      "notes": "Ready for Payment / Rejected"
+    },
+    {
+      "parameters": {
+        "authentication": "oAuth2",
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "C0BF5MMFV70",
+          "mode": "list",
+          "cachedResultName": "procurement-review"
+        },
+        "text": "={{ '⚠️ Invoice ' + $('Discrepancy Detection').item.json.invoice.invoiceNumber + ' from ' + $('Discrepancy Detection').item.json.invoice.vendorName + ' needs Procurement Review.\\n\\nDiscrepancies: ' + $('Discrepancy Detection').item.json.discrepancySummary + '\\n\\nAirtable record: ' + $json.id }}",
+        "otherOptions": {}
+      },
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.5,
+      "position": [
+        3504,
+        -416
+      ],
+      "id": "f83c0af6-81d4-4469-85a0-226cc33db50f",
+      "name": "Send a message",
+      "webhookId": "a00347a2-2280-471e-b377-13a00c791bba",
+      "credentials": {
+        "slackOAuth2Api": {
+          "id": "NNBsifjGv405Spke",
+          "name": "Slack OAuth2 API"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Monitor Procurement Inbox": {
+      "main": [
+        [
+          {
+            "node": "Has PDF Attachment?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has PDF Attachment?": {
+      "main": [
+        [
+          {
+            "node": "Capture Email Metadata",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Capture Email Metadata": {
+      "main": [
+        [
+          {
+            "node": "Extract PDF Text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract PDF Text": {
+      "main": [
+        [
+          {
+            "node": "Edit Fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Edit Fields": {
+      "main": [
+        [
+          {
+            "node": "Extract Invoice Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Invoice Data": {
+      "main": [
+        [
+          {
+            "node": "Parse & Validate AI Output",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse & Validate AI Output": {
+      "main": [
+        [
+          {
+            "node": "Retrieve PO",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Retrieve PO": {
+      "main": [
+        [
+          {
+            "node": "PO Found?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "PO Found?": {
+      "main": [
+        [
+          {
+            "node": "Search records",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Flag No PO Found",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Search records": {
+      "main": [
+        [
+          {
+            "node": "Matching Logic",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Matching Logic": {
+      "main": [
+        [
+          {
+            "node": "Discrepancy Detection",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Flag No PO Found": {
+      "main": [
+        [
+          {
+            "node": "Discrepancy Detection",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Discrepancy Detection": {
+      "main": [
+        [
+          {
+            "node": "Validation Routing",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validation Routing": {
+      "main": [
+        [
+          {
+            "node": "Store Invoice Record",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Store Invoice Record",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Store Invoice Record",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Store Invoice Record": {
+      "main": [
+        [
+          {
+            "node": "Upload PDF to Airtable Attachment",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upload PDF to Airtable Attachment": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "Send a message",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "No Notification Needed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false,
+    "timeSavedMode": "fixed",
+    "errorWorkflow": "MoJhHXQeAUQuDApI",
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "versionId": "c305a633-0e43-4073-8383-97698ae3a0b5",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "853602c3c6a4392b874921c573430343ff16096a39976c8dd3bc9e6577f715cf"
+  },
+  "nodeGroups": [],
+  "id": "DBgvtMRfZBfun0lg",
+  "tags": []
+}
